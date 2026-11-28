@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cable Tag Generator</title>
+<style>
+  :root {
+    --bg: #f4f2ee; --panel: #ffffff; --ink: #222; --muted: #6b6b6b; --line: #e2ded6;
+    --accent: #b0263a; --accent-ink: #fff; --view: #ebe8e2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1b1d; --panel: #252528; --ink: #eee; --muted: #a0a0a0; --line: #38383c;
+      --accent: #e0485e; --accent-ink: #fff; --view: #202023; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 14px/1.4 Inter, sans-serif; }
+  /* Inter, SIL Open Font License (fonts/Inter-OFL.txt), bundled so no font request leaves the page */
+  @font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url(fonts/inter-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url(fonts/inter-latin-600-normal.woff2) format("woff2"); }
+  @font-face { font-family: Inter; font-weight: 700; font-display: swap; src: url(fonts/inter-latin-700-normal.woff2) format("woff2"); }
+  button, input, select, textarea { font-family: inherit; }
+  .app { display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 18px; overflow-y: auto; }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 12.5px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=number], select, textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--ink); font: inherit; }
+  #name { font-size: 20px; font-weight: 600; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .colors { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+  .colors label { margin: 0; display: flex; align-items: center; gap: 6px; }
+  input[type=color] { width: 32px; height: 24px; border: none; padding: 0; background: none; }
+  details { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .btn { display: block; width: 100%; margin-top: 10px; padding: 11px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  main { position: relative; background: var(--view); }
+  #view { position: absolute; inset: 0; }
+  #status { position: absolute; left: 14px; bottom: 12px; font-size: 12.5px; color: var(--muted);
+    background: var(--panel); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
+  #status.err { color: #c62828; }
+  #dims { position: absolute; right: 14px; top: 12px; font-size: 12.5px; background: var(--panel);
+    padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
+  #secPanel { position: absolute; left: 14px; top: 12px; width: 380px; max-width: calc(100% - 28px);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+    font-size: 12.5px; box-shadow: 0 4px 18px rgba(0,0,0,.12); }
+  #secPanel[hidden] { display: none; }
+  .secHead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+  #secPos { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .secCut { margin: 0 0 0 auto !important; display: flex; align-items: center; gap: 4px; color: var(--ink) !important; font-size: 12px !important; }
+  .secCut::after { content: none !important; }
+  #secCanvas { width: 100%; height: 230px; display: block; background: var(--bg); border-radius: 6px; }
+  #secSlider { width: 100%; margin: 6px 0 4px; }
+  #secInfo { line-height: 1.6; }
+  #secInfo i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .muted { color: var(--muted); }
+  [data-tip] label { cursor: help; }
+  /* side-by-side fields: labels may wrap to 2 lines, keep the inputs on one baseline */
+  .row { align-items: end; }
+  .row > div { display: flex; flex-direction: column; justify-content: flex-end; }
+  #viewTools { position: absolute; right: 14px; bottom: 12px; display: flex; gap: 6px; }
+  .iconBtn { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; cursor: pointer;
+    border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+  .iconBtn:hover:not(:disabled) { border-color: var(--muted); }
+  .iconBtn:disabled { opacity: .35; cursor: default; }
+  .iconBtn svg { width: 18px; height: 18px; }
+  .privacy { font-size: 11.5px; color: var(--muted); margin: -10px 0 14px; line-height: 1.45; }
+  #tip { position: fixed; z-index: 10; max-width: 260px; padding: 8px 10px; border-radius: 8px;
+    background: #2b2b2e; color: #f2f2f2; font-size: 12.5px; line-height: 1.4; pointer-events: none;
+    box-shadow: 0 4px 16px rgba(0,0,0,.25); opacity: 0; transition: opacity .12s; }
+  #tip.on { opacity: 1; }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: auto 60vh; height: auto; }
+    aside { border-right: none; border-bottom: 1px solid var(--line); }
+    main { height: 60vh; }
+  }
+</style>
+<script src="font-fraunces.js"></script><script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>Cable Tag Generator</h1>
+    <p class="sub">Type a name, export STL, split it into parts in your slicer.</p>
+    <p class="privacy">🔒 Private: runs on your PC, nothing is uploaded or stored. Files save to your Downloads folder.</p>
+    <p class="privacy" style="margin-top:-8px">Print tips and photos: <a href="https://www.printables.com/model/49253-charger-cable-tag" target="_blank" rel="noopener" style="color:inherit">Charger Cable Tag on Printables</a> · <a href="https://github.com/Chico-Cisco/cable-tag-generator" target="_blank" rel="noopener" style="color:inherit">Source code on GitHub</a></p>
+
+    <div class="row" style="margin-bottom:4px">
+      <button class="btn" id="saveProj" style="margin:0" data-tip="Save the name, the batch list (one or many names), font, colours and all settings to a small .cabletag.json file in your Downloads folder. A font you loaded yourself is stored inside the file.">Save project</button>
+      <button class="btn" id="openProj" style="margin:0" data-tip="Open a .cabletag.json project file you saved earlier.">Open project…</button>
+    </div>
+    <input id="projFile" type="file" accept=".json,application/json" hidden>
+
+    <label for="name">Name</label>
+    <input id="name" type="text" value="Phone" autocomplete="off" spellcheck="false">
+
+    <label for="font">Font</label>
+    <select id="font"></select>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="loadFont" style="margin:0">Load font file…</button>
+      <button class="btn" id="sysFont" style="margin:0">Installed fonts…</button>
+    </div>
+    <input id="fontFile" type="file" accept=".ttf,.otf,.woff" hidden>
+
+    <div class="row">
+      <div data-tip="Height of the capital letters. The tag length grows with it."><label for="capH">Letter height (mm)</label><input id="capH" type="number" step="0.5" value="12"></div>
+      <div data-tip="Extra space added between letters. Negative values squeeze them together."><label for="spacing">Letter spacing (mm)</label><input id="spacing" type="number" step="0.1" value="0"></div>
+    </div>
+
+    <div class="colors">
+      <label>Body <input id="colBody" type="color" value="#7a1f2b"></label>
+      <label>Text <input id="colText" type="color" value="#f5f5f5"></label>
+      <label><input id="explode" type="checkbox"> Assembled view</label>
+    </div>
+    <div class="colors" style="margin-top:6px">
+      <label data-tip="Show a section plane across the cable. Drag the blue plane in the 3D view to move it; the panel at the top left shows the cut with printability checks."><input id="secOn" type="checkbox" checked> Section view</label>
+    </div>
+
+    <button class="btn primary" id="dlAll">Download STL (all parts in one file)</button>
+    <p class="hint">One file with 4 bodies: 2 tag halves + 2 text inlays. In Bambu/Orca/Prusa use <b>Split to parts</b> and give the inlays the text colour.</p>
+    <button class="btn" id="dlSep">Download Name1.stl (text) + Name2.stl (halves)</button>
+
+    <details>
+      <summary>Batch: many names</summary>
+      <label for="batch">One name per line</label>
+      <textarea id="batch" rows="5" placeholder="Ana&#10;Bella&#10;Caio"></textarea>
+      <button class="btn" id="dlBatch">Download all (one STL per name)</button>
+    </details>
+
+    <details>
+      <summary>Advanced dimensions</summary>
+      <div class="row">
+        <div data-tip="Distance from the letters to the edge of the tag. Bigger = chunkier bubble outline and a stronger tag, but a longer and wider tag."><label for="outline">Outline around text (mm)</label><input id="outline" type="number" step="0.1" value="4"></div>
+        <div data-tip="Where the cable runs across the letters, measured up from the baseline as a % of the letter height. 40% centres it on the lowercase letters."><label for="axis">Cable position (% of letter height)</label><input id="axis" type="number" step="1" value="40"></div>
+        <div data-tip="Diameter of the hole the cable goes through when both halves are snapped together. Measure your cable; add about 0.2 mm for an easy fit."><label for="cable">Cable diameter (mm)</label><input id="cable" type="number" step="0.1" value="4"></div>
+        <div data-tip="Depth of the text recess in each half, and thickness of the text inlay. 0.4 mm = 2 layers at 0.2 mm layer height."><label for="inlay">Text inlay depth (mm)</label><input id="inlay" type="number" step="0.1" value="0.4"></div>
+        <div data-tip="Total thickness of half A, the half with the snap slots."><label for="thickA">Half A thickness, slots (mm)</label><input id="thickA" type="number" step="0.1" value="3.5"></div>
+        <div data-tip="Thickness of half B, the half with the snap pins, not counting the pins."><label for="thickB">Half B thickness, pins (mm)</label><input id="thickB" type="number" step="0.1" value="3.5"></div>
+        <div data-tip="Centre-to-centre distance between the two snap pins (and slots). They sit either side of the cable hole, so keep it bigger than the cable diameter plus the pin diameter."><label for="pinSpacing">Pin spacing, centre to centre (mm)</label><input id="pinSpacing" type="number" step="0.1" value="8"></div>
+        <div data-tip="Diameter of the round head on each snap pin. The slot gets a matching round bulge, so the head clicks in."><label for="pinD">Pin head diameter (mm)</label><input id="pinD" type="number" step="0.05" value="1.8"></div>
+        <div data-tip="Width of the narrow neck under each pin head, and of the slot opening. A head wider than the neck is what makes it snap."><label for="neck">Pin neck width (mm)</label><input id="neck" type="number" step="0.05" value="1.35"></div>
+        <div data-tip="How far the centre of the pin head sits above the face of half B. The slot bulge in half A sits at the same depth below its face."><label for="pinZ">Pin head height (mm)</label><input id="pinZ" type="number" step="0.05" value="1.0"></div>
+        <div data-tip="How deep the slots go into half A. Must be deeper than pin head height + half the head diameter."><label for="slotDepth">Slot depth (mm)</label><input id="slotDepth" type="number" step="0.05" value="1.9"></div>
+        <div data-tip="Extra gap around the pin cross-section: widens the slot opening and the slot bulge. Raise it (e.g. 0.1–0.2) if the halves are too tight to snap. 0 = the original tight fit."><label for="clear">Profile clearance (mm)</label><input id="clear" type="number" step="0.05" value="0"></div>
+        <div data-tip="How much longer each slot is than its pin, at each end, so the pin ends never hit the end of the slot."><label for="endClear">Pin end clearance (mm)</label><input id="endClear" type="number" step="0.05" value="0.5"></div>
+        <div data-tip="How far the pin ends stay inside the tag outline. Bigger = shorter pins, ending further from the rounded tag ends."><label for="pinInset">Pin end inset (mm)</label><input id="pinInset" type="number" step="0.1" value="4"></div>
+        <div data-tip="Shrinks the text inlay on every side by this amount so it drops into the recess more easily if you print it separately. Leave 0 for multi-colour printing in one go."><label for="inlayClear">Inlay shrink (mm)</label><input id="inlayClear" type="number" step="0.05" value="0"></div>
+      </div>
+      <p class="hint" style="margin-top:14px"><b>Printability check (section view)</b> — these only change the check, not the model.</p>
+      <div class="row">
+        <div data-tip="Your extrusion line width (usually the nozzle size). Areas of the section thinner than 1 line are marked red, thinner than 2 lines orange — they may print badly or be fragile. Each half is checked together with its text inlay, as printed in one multi-colour job."><label for="lineW">Line width (mm)</label><input id="lineW" type="number" step="0.05" value="0.4"></div>
+        <div data-tip="Surfaces that face down more steeply than this angle (measured from vertical) are marked as overhangs. 45° is a safe default for most printers without supports."><label for="ovLimit">Overhang limit (°)</label><input id="ovLimit" type="number" step="5" value="45"></div>
+      </div>
+      <p class="hint">Hover a setting for an explanation. Defaults are based on the original Fusion model (Cable Tag v2).</p>
+      <button class="btn" id="reset">Reset to defaults</button>
+    </details>
+  </aside>
+  <main>
+    <div id="view"></div>
+    <div id="dims"></div>
+    <div id="secPanel">
+      <div class="secHead">
+        <b>Section across the cable</b><span id="secPos"></span>
+        <label class="secCut" data-tip="Hide the part of the model in front of the plane so you can see the cut face in 3D."><input id="secCut" type="checkbox" checked> Cut model</label>
+      </div>
+      <canvas id="secCanvas"></canvas>
+      <input id="secSlider" type="range" min="0" max="1000" value="500" aria-label="Section position">
+      <div id="secInfo"></div>
+      <div class="muted" style="margin-top:4px">Drag the blue plane in the 3D view, or use the slider.</div>
+    </div>
+    <div id="status">Loading geometry engine…</div>
+    <div id="viewTools">
+      <button class="iconBtn" id="undo" data-tip="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      </button>
+      <button class="iconBtn" id="redo" data-tip="Redo (Ctrl+Y)" aria-label="Redo" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+      </button>
+    </div>
+  </main>
+</div>
+<div id="tip"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import opentype from 'https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/+esm';
+import Module from 'https://cdn.jsdelivr.net/npm/manifold-3d@2.5.1/manifold.js';
+
+const $ = id => document.getElementById(id);
+const statusEl = $('status');
+const setStatus = (t, err=false) => { statusEl.textContent = t; statusEl.classList.toggle('err', err); };
+
+// ---------- geometry engine ----------
+const wasm = await Module();
+wasm.setup();
+const { Manifold, CrossSection } = wasm;
+const SEG = 48;
+
+// ---------- fonts ----------
+const fonts = {};          // name -> opentype.Font
+const fontSel = $('font');
+const fontBufs = {};       // raw font files, so custom fonts can be stored inside a project file
+function addFont(name, buffer, select=true) {
+  const f = opentype.parse(buffer);
+  fonts[name] = f; fontBufs[name] = buffer;
+  if (![...fontSel.options].some(o => o.value === name)) {
+    const o = document.createElement('option'); o.value = o.textContent = name; fontSel.appendChild(o);
+  }
+  if (select) fontSel.value = name;
+}
+function b64ToBuf(b64) {
+  const bin = atob(b64); const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u.buffer;
+}
+for (const [n, b64] of Object.entries(window.EMBEDDED_FONTS || {})) addFont(n, b64ToBuf(b64), false);
+fontSel.value = 'Fraunces Black';
+
+$('loadFont').onclick = () => $('fontFile').click();
+$('fontFile').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try { addFont(file.name.replace(/\.[^.]+$/, ''), await file.arrayBuffer()); schedule(); }
+  catch (err) { setStatus('Could not read font: ' + err.message, true); }
+};
+$('sysFont').onclick = async () => {
+  if (!window.queryLocalFonts) { setStatus('This browser cannot list installed fonts — use "Load font file…" (fonts are in C:\\Windows\\Fonts).', true); return; }
+  try {
+    const list = await window.queryLocalFonts();
+    const q = prompt('Type part of an installed font name (e.g. "Arial Black", "Segoe UI Symbol"):');
+    if (!q) return;
+    const hit = list.find(f => f.fullName.toLowerCase() === q.toLowerCase()) ||
+                list.find(f => f.fullName.toLowerCase().includes(q.toLowerCase()));
+    if (!hit) { setStatus('No installed font matches "' + q + '"', true); return; }
+    const blob = await hit.blob();
+    addFont(hit.fullName, await blob.arrayBuffer()); schedule();
+  } catch (err) { setStatus('Font access failed: ' + err.message, true); }
+};
+
+// ---------- params ----------
+const NUM_IDS = ['capH','spacing','outline','axis','cable','inlay','thickA','thickB','pinSpacing','pinD','neck','pinZ','slotDepth','clear','endClear','pinInset','inlayClear'];
+
+// ---------- hover explanations ----------
+const tip = $('tip');
+document.querySelectorAll('[data-tip]').forEach(el => {
+  el.addEventListener('mouseenter', () => {
+    tip.textContent = el.dataset.tip; tip.classList.add('on');
+    const r = el.getBoundingClientRect(), tw = 260;
+    let x = r.left, y = r.bottom + 6;
+    if (x + tw > innerWidth - 8) x = innerWidth - tw - 8;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+    const th = tip.offsetHeight;
+    if (y + th > innerHeight - 8) tip.style.top = (r.top - th - 6) + 'px';
+  });
+  el.addEventListener('mouseleave', () => tip.classList.remove('on'));
+});
+const DEFAULTS = Object.fromEntries(NUM_IDS.map(id => [id, $(id).value]));
+function params() {
+  const p = {}; for (const id of NUM_IDS) p[id] = parseFloat($(id).value);
+  return p;
+}
+$('reset').onclick = () => { for (const id of NUM_IDS) $(id).value = DEFAULTS[id]; schedule(); };
+
+// ---------- text -> CrossSection ----------
+function flattenPath(cmds) {
+  const contours = []; let cur = null, x = 0, y = 0;
+  const N = 10;
+  for (const c of cmds) {
+    if (c.type === 'M') { if (cur && cur.length > 2) contours.push(cur); cur = [[c.x, -c.y]]; x = c.x; y = c.y; }
+    else if (c.type === 'L') { cur.push([c.x, -c.y]); x = c.x; y = c.y; }
+    else if (c.type === 'Q') {
+      for (let i = 1; i <= N; i++) { const t = i / N, a = (1-t)*(1-t), b = 2*(1-t)*t, d = t*t;
+        cur.push([a*x + b*c.x1 + d*c.x, -(a*y + b*c.y1 + d*c.y)]); }
+      x = c.x; y = c.y;
+    } else if (c.type === 'C') {
+      for (let i = 1; i <= N; i++) { const t = i / N, a = (1-t)**3, b = 3*(1-t)**2*t, d = 3*(1-t)*t*t, e = t**3;
+        cur.push([a*x + b*c.x1 + d*c.x2 + e*c.x, -(a*y + b*c.y1 + d*c.y2 + e*c.y)]); }
+      x = c.x; y = c.y;
+    } else if (c.type === 'Z') { if (cur && cur.length > 2) contours.push(cur); cur = null; }
+  }
+  if (cur && cur.length > 2) contours.push(cur);
+  return contours;
+}
+
+function textSection(font, text, p) {
+  const capUnits = (font.tables.os2 && font.tables.os2.sCapHeight) ||
+                   (font.charToGlyph('H').getBoundingBox().y2) || font.unitsPerEm * 0.7;
+  const size = p.capH * font.unitsPerEm / capUnits;
+  const scale = size / font.unitsPerEm;
+  const glyphs = font.stringToGlyphs(text);
+  let x = 0; const parts = [];
+  for (let i = 0; i < glyphs.length; i++) {
+    const g = glyphs[i];
+    const contours = flattenPath(g.getPath(x, 0, size).commands);
+    if (contours.length) {
+      const cs = new CrossSection(contours, 'NonZero');
+      if (!cs.isEmpty()) parts.push(cs);
+    }
+    x += (g.advanceWidth || 0) * scale + p.spacing;
+    if (i < glyphs.length - 1) x += font.getKerningValue(g, glyphs[i+1]) * scale;
+  }
+  if (!parts.length) return null;
+  let T = CrossSection.union(parts);
+  const b = T.bounds();
+  // centre along length, put the cable axis at y = 0
+  T = T.translate([-(b.min[0] + b.max[0]) / 2, -p.capH * p.axis / 100]);
+  return T;
+}
+
+function outerOnly(cs) {
+  const xy = pt => Array.isArray(pt) || ArrayBuffer.isView(pt) ? [pt[0], pt[1]] : [pt.x ?? pt[0], pt.y ?? pt[1]];
+  const polys = cs.toPolygons().map(pl => Array.from(pl, xy));
+  const area = poly => { let a = 0; for (let i = 0; i < poly.length; i++) { const [x1,y1] = poly[i], [x2,y2] = poly[(i+1)%poly.length]; a += x1*y2 - x2*y1; } return a/2; };
+  const outers = polys.filter(pl => area(pl) > 0);
+  return new CrossSection(outers, 'NonZero');
+}
+
+// ---------- tag halves ----------
+// Built in an "upright" frame: length along X, width along Y, cable axis on X axis, bed at z = 0.
+function rodAlongX(x0, x1, y, z, r) {
+  return Manifold.cylinder(x1 - x0, r, r, SEG).rotate([0, 90, 0]).translate([x0, y, z]);
+}
+function box(x0, x1, y0, y1, z0, z1) {
+  return Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0]);
+}
+function stripRange(O, y, halfW, inset) {
+  const inner = O.offset(-inset, 'Round', 2, SEG);
+  const strip = CrossSection.square([1e4, 2 * halfW]).translate([-5e3, y - halfW]);
+  const r = inner.intersect(strip);
+  if (r.isEmpty()) return null;
+  const b = r.bounds(); return [b.min[0], b.max[0]];
+}
+
+function buildTag(font, text, p) {
+  const T = textSection(font, text, p);
+  if (!T) return null;
+  const tb = T.bounds();
+  const hp = p.pinSpacing / 2, pr = p.pinD / 2, nw = p.neck / 2, cr = p.cable / 2;
+
+  // outline: offset text, fill counters, bridge gaps so the channel always has a body around it
+  let O = T.offset(p.outline, 'Round', 2, SEG);
+  // rounded "stadium" bridge, only as wide as the pins need, so it never shows on normal names
+  const bridgeHalf = hp + pr + 0.5;
+  const bx0 = tb.min[0] + bridgeHalf, bx1 = tb.max[0] - bridgeHalf;
+  if (bx1 > bx0) {
+    O = O.add(CrossSection.square([bx1 - bx0, 0.02]).translate([bx0, -0.01]).offset(bridgeHalf, 'Round', 2, SEG));
+  }
+  O = outerOnly(O);
+  const ob = O.bounds();
+  const L0 = ob.min[0] - 5, L1 = ob.max[0] + 5;
+
+  const recess = T.extrude(p.inlay + 0.01).translate([0, 0, -0.01]);
+  const inlayCS = p.inlayClear > 0 ? T.offset(-p.inlayClear, 'Round', 2, SEG) : T;
+  const inlay = inlayCS.extrude(p.inlay);
+
+  // Half A: slots + channel, top face at thickA
+  const fA = p.thickA;
+  let A = O.extrude(fA).subtract(recess);
+  A = A.subtract(rodAlongX(L0, L1, 0, fA, cr));
+  for (const s of [-1, 1]) {
+    const pin = stripRange(O, s * hp, nw, p.pinInset);
+    if (!pin) continue;
+    const rng = [pin[0] - p.endClear, pin[1] + p.endClear];
+    const c = p.clear / 2;
+    A = A.subtract(box(rng[0], rng[1], s*hp - nw - c, s*hp + nw + c, fA - p.slotDepth, fA + 1));
+    A = A.subtract(rodAlongX(rng[0], rng[1], s * hp, fA - p.pinZ, pr + c));
+  }
+
+  // Half B: pins + channel, top face at thickB (mirrored so it lines up with A when flipped)
+  const fB = p.thickB;
+  let B = O.extrude(fB).subtract(recess);
+  B = B.subtract(rodAlongX(L0, L1, 0, fB, cr));
+  for (const s of [-1, 1]) {
+    const rng = stripRange(O, s * hp, nw, p.pinInset);
+    if (!rng) continue;
+    B = B.add(box(rng[0], rng[1], s*hp - nw, s*hp + nw, fB - 0.01, fB + p.pinZ));
+    B = B.add(rodAlongX(rng[0], rng[1], s * hp, fB + p.pinZ, pr));
+  }
+  const inlayB = inlay.mirror([0, 1, 0]);
+  B = B.mirror([0, 1, 0]);
+
+  // Lay out like the original file: length along Y, A left, B right.
+  const width = ob.max[1] - ob.min[1];
+  const gap = 3;
+  const rot = m => m.rotate([0, 0, 90]);
+  // Rotating +90° about Z maps (x,y) -> (-y,x): A spans x in [-ob.max[1], -ob.min[1]];
+  // B (mirrored in y) spans x in [ob.min[1], ob.max[1]]. Shift B right to leave a clean gap.
+  const dx = -ob.min[1] + gap - ob.min[1];
+  const parts = {
+    A: rot(A), inlayA: rot(inlay),
+    B: rot(B).translate([dx, 0, 0]), inlayB: rot(inlayB).translate([dx, 0, 0]),
+  };
+  return { parts, length: ob.max[0] - ob.min[0], width, thick: fA + fB };
+}
+
+// ---------- three.js view ----------
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 2000);
+camera.up.set(0, 0, 1);
+camera.position.set(60, -110, 120);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 1.6));
+const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(50, -80, 150); scene.add(dl);
+const dl2 = new THREE.DirectionalLight(0xffffff, 0.6); dl2.position.set(-60, 60, -80); scene.add(dl2);
+const group = new THREE.Group(); scene.add(group);
+const matBody = new THREE.MeshStandardMaterial({ color: $('colBody').value, roughness: 0.55 });
+const matText = new THREE.MeshStandardMaterial({ color: $('colText').value, roughness: 0.55 });
+$('colBody').oninput = e => matBody.color.set(e.target.value);
+$('colText').oninput = e => matText.color.set(e.target.value);
+
+function toGeometry(m) {
+  const mesh = m.getMesh();
+  const np = mesh.numProp, vp = mesh.vertProperties, tv = mesh.triVerts;
+  const pos = new Float32Array(tv.length * 3);
+  for (let i = 0; i < tv.length; i++) { const v = tv[i] * np; pos[i*3] = vp[v]; pos[i*3+1] = vp[v+1]; pos[i*3+2] = vp[v+2]; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h;
+  // on wide screens, shift the model to the right so the section panel doesn't cover it
+  if (w > 900 && $('secOn').checked) camera.setViewOffset(w, h, -200, 0, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+(function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+
+const modelGroup = new THREE.Group(), secGroup = new THREE.Group();
+group.add(modelGroup, secGroup);
+
+// The parts as they appear in the scene: print layout, or B flipped onto A ("assembled").
+function sceneParts(tag, assembled) {
+  const P = tag.parts;
+  const list = [
+    { m: P.A, kind: 'body' }, { m: P.inlayA, kind: 'text' },
+    { m: P.B, kind: 'body' }, { m: P.inlayB, kind: 'text' },
+  ];
+  if (!assembled) return list;
+  const p = params();
+  const ba = P.A.boundingBox(), bb = P.B.boundingBox();
+  const cxA = (ba.min[0] + ba.max[0]) / 2, cxB = (bb.min[0] + bb.max[0]) / 2;
+  const flip = m => m.translate([-cxB, 0, 0]).rotate([0, 180, 0]).translate([cxA, 0, p.thickA + p.thickB]);
+  list[2] = { m: flip(P.B), kind: 'body', temp: true };
+  list[3] = { m: flip(P.inlayB), kind: 'text', temp: true };
+  return list;
+}
+
+let current = null, firstFit = true, recenter = false;
+let S = null;   // current scene: parts (+ copies rotated for slicing) and bounds
+function show(tag) {
+  for (const c of [...modelGroup.children]) { c.geometry.dispose(); modelGroup.remove(c); }
+  if (S) for (const sp of S.parts) { sp.rot.delete(); if (sp.temp) sp.m.delete(); }
+  const assembled = $('explode').checked;
+  const parts = sceneParts(tag, assembled);
+  const bmin = [Infinity, Infinity, Infinity], bmax = [-Infinity, -Infinity, -Infinity];
+  for (const sp of parts) {
+    modelGroup.add(new THREE.Mesh(toGeometry(sp.m), sp.kind === 'body' ? matBody : matText));
+    // slicing a manifold cuts it at a Z height; rotate so the cable axis (Y) becomes -Z
+    sp.rot = sp.m.rotate([-90, 0, 0]);
+    const b = sp.m.boundingBox();
+    for (let i = 0; i < 3; i++) { bmin[i] = Math.min(bmin[i], b.min[i]); bmax[i] = Math.max(bmax[i], b.max[i]); }
+  }
+  S = { parts, bmin, bmax, assembled };
+  // Only re-centre on the first render or when switching layout/assembled view, so changing a
+  // setting regenerates the model in place and the camera stays where you left it.
+  if (firstFit || recenter) {
+    group.position.set(-(bmin[0] + bmax[0]) / 2, -(bmin[1] + bmax[1]) / 2, 0);
+    if (firstFit) {
+      const s = Math.hypot(bmax[0] - bmin[0], bmax[1] - bmin[1], bmax[2] - bmin[2]);
+      camera.position.set(s * 0.45, -s * 0.9, s * 1.0); controls.target.set(0, 0, 0);
+    }
+    firstFit = false; recenter = false;
+  }
+  $('dims').textContent = `${tag.length.toFixed(1)} × ${tag.width.toFixed(1)} mm · ${tag.thick.toFixed(1)} mm assembled`;
+  updatePlane(); updateSection();
+}
+$('explode').onchange = () => { recenter = true; if (current) show(current); };
+
+// ---------- section view ----------
+// A translucent plane perpendicular to the cable cuts the model; the 2D panel shows that cut
+// with printability checks (thin walls, overhangs, and in assembled view: fit between halves).
+renderer.localClippingEnabled = true;
+const clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const planeMat = new THREE.MeshBasicMaterial({ color: 0x3d8bfd, transparent: true, opacity: 0.16,
+  side: THREE.DoubleSide, depthWrite: false });
+const planeMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), planeMat);
+planeMesh.rotation.x = Math.PI / 2;          // plane in XZ, normal along the cable (Y)
+const planeEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1)),
+  new THREE.LineBasicMaterial({ color: 0x3d8bfd }));
+planeMesh.add(planeEdge);
+secGroup.add(planeMesh);
+const capGroup = new THREE.Group(); secGroup.add(capGroup);
+const matCapBody = new THREE.MeshBasicMaterial({ color: $('colBody').value });
+const matCapText = new THREE.MeshBasicMaterial({ color: $('colText').value });
+const COL = { thin1: '#e53935', thin2: '#fb8c00', over: '#d81b60', gap: '#1e88e5', inter: '#e53935' };
+const matOver = { thin1: new THREE.MeshBasicMaterial({ color: COL.thin1 }), thin2: new THREE.MeshBasicMaterial({ color: COL.thin2 }),
+  gap: new THREE.MeshBasicMaterial({ color: COL.gap }), inter: new THREE.MeshBasicMaterial({ color: COL.inter }) };
+$('colBody').addEventListener('input', e => matCapBody.color.set(e.target.value));
+$('colText').addEventListener('input', e => matCapText.color.set(e.target.value));
+
+let secY = 0;
+const secOn = () => $('secOn').checked;
+function clampY(y) { return S ? Math.min(S.bmax[1] - 0.05, Math.max(S.bmin[1] + 0.05, y)) : y; }
+function updatePlane() {
+  if (!S) return;
+  secY = clampY(secY);
+  const w = S.bmax[0] - S.bmin[0] + 8, h = S.bmax[2] - S.bmin[2] + 5;
+  planeMesh.scale.set(w, h, 1);
+  planeMesh.position.set((S.bmin[0] + S.bmax[0]) / 2, secY, (S.bmin[2] + S.bmax[2]) / 2);
+  secGroup.visible = secOn();
+  const cut = secOn() && $('secCut').checked;
+  clipPlane.constant = -(secY + group.position.y);   // keep y >= section, remove the half facing the camera
+  for (const m of [matBody, matText]) { m.clippingPlanes = cut ? [clipPlane] : []; m.needsUpdate = true; }
+  const t = (secY - S.bmin[1]) / (S.bmax[1] - S.bmin[1]);
+  $('secSlider').value = Math.round(t * 1000);
+  $('secPanel').hidden = !secOn();
+}
+
+const polysOf = cs => cs.toPolygons().map(pl => Array.from(pl, pt =>
+  Array.isArray(pt) || ArrayBuffer.isView(pt) ? [pt[0], pt[1]] : [pt.x ?? pt[0], pt.y ?? pt[1]]));
+const ringArea = r => { let a = 0; for (let i = 0; i < r.length; i++) { const [x1, y1] = r[i], [x2, y2] = r[(i + 1) % r.length]; a += x1 * y2 - x2 * y1; } return a / 2; };
+
+let lastSec = null;
+function computeSection() {
+  const tmp = [], keep = x => x, T = x => (tmp.push(x), x);
+  const lw = parseFloat($('lineW').value) || 0.4;
+  const lim = (parseFloat($('ovLimit').value) || 45) * Math.PI / 180;
+  const sec = { parts: [], thin1: [], thin2: [], over: [], overLen: 0, gaps: null, inter: null };
+  for (const sp of S.parts) sec.parts.push({ cs: keep(sp.rot.slice(-secY)), kind: sp.kind });   // 2D coords: (x, z)
+  // check each half together with its text inlay: that is what gets printed (multi-colour) as one solid
+  const bodies = [];
+  for (let i = 0; i + 1 < sec.parts.length; i += 2) {
+    // tiny closing heals hairline seams between the inlay and its recess
+    const u = T(T(T(sec.parts[i].cs.add(sec.parts[i + 1].cs)).offset(0.02, 'Miter', 2, 8)).offset(-0.02, 'Miter', 2, 8));
+    if (!u.isEmpty()) bodies.push(u);
+  }
+  const R = 24;
+  const thinBelow = (cs, t) => {
+    const r = t / 2 - 0.01, e = t * 0.1;
+    const open = T(T(cs.offset(-r, 'Round', 2, R)).offset(r, 'Round', 2, R));
+    const thin = T(cs.subtract(open));
+    return T(thin.offset(-e, 'Round', 2, R)).offset(e, 'Round', 2, R);   // drop corner specks
+  };
+  for (const cs of bodies) {
+    const t1 = thinBelow(cs, lw), t2 = thinBelow(cs, 2 * lw);
+    sec.thin1.push(t1); sec.thin2.push(t2.subtract(t1)); tmp.push(t2);
+    if (!S.assembled) {     // overhangs only make sense in print orientation
+      for (const ring of polysOf(cs)) {
+        for (let i = 0; i < ring.length; i++) {
+          const [x1, z1] = ring[i], [x2, z2] = ring[(i + 1) % ring.length];
+          if (z1 < 0.02 && z2 < 0.02) continue;          // on the bed
+          const dx = x2 - x1, dz = z2 - z1, L = Math.hypot(dx, dz);
+          if (L < 1e-6) continue;
+          const nz = -dx / L;                            // normal pointing out of the solid
+          if (-nz > Math.sin(lim) + 1e-6) { sec.over.push([x1, z1, x2, z2]); sec.overLen += L; }
+        }
+      }
+    }
+  }
+  if (S.assembled && bodies.length === 2) {
+    sec.inter = bodies[0].intersect(bodies[1]);
+    const U = T(bodies[0].add(bodies[1])), g = 0.3, r = g / 2 - 0.005;
+    const closed = T(T(U.offset(r, 'Round', 2, R)).offset(-r, 'Round', 2, R));
+    sec.gaps = T(closed.subtract(U)).offset(-0.01, 'Round', 2, R);
+  }
+  for (const x of tmp) x.delete();
+  return sec;
+}
+function freeSection(sec) {
+  if (!sec) return;
+  for (const p of sec.parts) p.cs.delete();
+  for (const c of [...sec.thin1, ...sec.thin2]) c.delete();
+  if (sec.gaps) sec.gaps.delete(); if (sec.inter) sec.inter.delete();
+}
+
+function updateSection() {
+  if (!S || !secOn()) return;
+  const sec = computeSection();
+  freeSection(lastSec); lastSec = sec;
+  // 3D: coloured cap on the cut face + highlighted problem areas
+  for (const c of [...capGroup.children]) { c.geometry.dispose(); capGroup.remove(c); }
+  const slab = (cs, mat, y0, y1) => {
+    if (cs.isEmpty()) return;
+    const m = cs.extrude(y1 - y0).rotate([90, 0, 0]).translate([0, y1, 0]);   // (x, z) -> world, y in [y0, y1]
+    capGroup.add(new THREE.Mesh(toGeometry(m), mat)); m.delete();
+  };
+  const cut = $('secCut').checked;
+  if (cut) for (const p of sec.parts) slab(p.cs, p.kind === 'body' ? matCapBody : matCapText, secY + 0.005, secY + 0.03);
+  for (const c of sec.thin2) slab(c, matOver.thin2, secY - 0.03, secY - 0.01);
+  for (const c of sec.thin1) slab(c, matOver.thin1, secY - 0.04, secY - 0.02);
+  if (sec.gaps) slab(sec.gaps, matOver.gap, secY - 0.03, secY - 0.01);
+  if (sec.inter) slab(sec.inter, matOver.inter, secY - 0.04, secY - 0.02);
+  drawSection(sec);
+}
+let secPending = false;
+function requestSection() {
+  if (secPending) return; secPending = true;
+  requestAnimationFrame(() => { secPending = false; updatePlane(); updateSection(); });
+}
+
+// 2D panel
+const sc = $('secCanvas'), sctx = sc.getContext('2d');
+function drawSection(sec) {
+  const dpr = window.devicePixelRatio || 1, W = sc.clientWidth, H = sc.clientHeight;
+  sc.width = W * dpr; sc.height = H * dpr; sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  sctx.clearRect(0, 0, W, H);
+  // bounds of everything, and of each half (in print layout the halves are drawn in two rows)
+  const boxOf = list => { let b = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const p of list) { if (p.cs.isEmpty()) continue; const q = p.cs.bounds();
+      b = [Math.min(b[0], q.min[0]), Math.max(b[1], q.max[0]), Math.min(b[2], q.min[1]), Math.max(b[3], q.max[1])]; }
+    return b; };
+  const [x0, x1, z0, z1] = boxOf(sec.parts);
+  const lw = parseFloat($('lineW').value) || 0.4;
+  if (!isFinite(x0)) { $('secInfo').textContent = 'The plane is outside the model.'; return; }
+  let rows = [[x0, x1, z0, z1]];
+  if (!S.assembled) {
+    const mid = (S.bmin[0] + S.bmax[0]) / 2;
+    const cx = p => { const q = p.cs.bounds(); return (q.min[0] + q.max[0]) / 2; };
+    const live = sec.parts.filter(p => !p.cs.isEmpty());
+    rows = [live.filter(p => cx(p) < mid), live.filter(p => cx(p) >= mid)].filter(r => r.length).map(boxOf);
+  }
+  const pad = 12, rowH = H / rows.length;
+  const k = Math.min(...rows.map(([a, b, c, d]) => Math.min((W - 2 * pad) / (b - a), (rowH - 2 * pad) / (d - c))));
+  const css = getComputedStyle(document.documentElement);
+  rows.forEach(([a, b, c, d], ri) => {
+  const ox = (W - (b - a) * k) / 2 - a * k, oz = ri * rowH + (rowH + (d - c) * k) / 2 + c * k;
+  const X = x => ox + x * k, Z = z => oz - z * k;
+  sctx.save(); sctx.beginPath(); sctx.rect(0, ri * rowH, W, rowH); sctx.clip();
+  if (ri) { sctx.strokeStyle = 'rgba(128,128,128,.4)'; sctx.beginPath(); sctx.moveTo(0, ri * rowH + .5); sctx.lineTo(W, ri * rowH + .5); sctx.stroke(); }
+  if (rows.length > 1) { sctx.fillStyle = css.getPropertyValue('--muted'); sctx.font = '11px Inter, sans-serif'; sctx.fillText(ri ? 'Half B (pins)' : 'Half A (slots)', 6, ri * rowH + 14); }
+  // 1 mm grid, 5 mm lines stronger
+  for (let g = Math.floor(x0 - 2); g <= x1 + 2; g++) {
+    sctx.strokeStyle = g % 5 === 0 ? 'rgba(128,128,128,.35)' : 'rgba(128,128,128,.12)';
+    sctx.beginPath(); sctx.moveTo(X(g) + .5, 0); sctx.lineTo(X(g) + .5, H); sctx.stroke(); }
+  for (let g = Math.floor(z0 - 2); g <= z1 + 2; g++) {
+    sctx.strokeStyle = g % 5 === 0 ? 'rgba(128,128,128,.35)' : 'rgba(128,128,128,.12)';
+    sctx.beginPath(); sctx.moveTo(0, Z(g) + .5); sctx.lineTo(W, Z(g) + .5); sctx.stroke(); }
+  const fill = (cs, color, stroke) => {
+    if (!cs || cs.isEmpty()) return;
+    sctx.beginPath();
+    for (const ring of polysOf(cs)) { ring.forEach(([x, z], i) => i ? sctx.lineTo(X(x), Z(z)) : sctx.moveTo(X(x), Z(z))); sctx.closePath(); }
+    sctx.fillStyle = color; sctx.fill('evenodd');
+    if (stroke) { sctx.strokeStyle = stroke; sctx.lineWidth = 1; sctx.stroke(); }
+  };
+  const ink = css.getPropertyValue('--ink').trim();
+  for (const p of sec.parts) fill(p.cs, p.kind === 'body' ? $('colBody').value : $('colText').value, 'rgba(0,0,0,.55)');
+  for (const c of sec.thin2) fill(c, COL.thin2);
+  for (const c of sec.thin1) fill(c, COL.thin1);
+  if (sec.gaps) fill(sec.gaps, COL.gap);
+  if (sec.inter) fill(sec.inter, COL.inter);
+  sctx.strokeStyle = COL.over; sctx.lineWidth = 3; sctx.lineCap = 'round';
+  sctx.beginPath(); for (const [a, b, c, d] of sec.over) { sctx.moveTo(X(a), Z(b)); sctx.lineTo(X(c), Z(d)); } sctx.stroke();
+  // bed line
+  if (!S.assembled) { sctx.strokeStyle = ink; sctx.lineWidth = 1.5; sctx.beginPath(); sctx.moveTo(4, Z(0) + 1); sctx.lineTo(W - 4, Z(0) + 1); sctx.stroke(); }
+  sctx.restore();
+  });
+
+  const area = list => list.reduce((s, c) => s + c.area(), 0);
+  const a1 = area(sec.thin1), a2 = area(sec.thin2);
+  const fmtA = a => a < 0.02 ? '<b>none</b>' : `${a.toFixed(2)} mm²`;
+  const sw = (c) => `<i style="background:${c}"></i>`;
+  const lines = [
+    `<span class="muted">${S.assembled ? 'Assembled — checks the fit between halves' : 'Print orientation — bed at the bottom'} · ${(x1 - x0).toFixed(1)} × ${(z1 - z0).toFixed(1)} mm</span>`,
+    `${sw(COL.thin1)} Thinner than 1 line (${lw} mm): ${fmtA(a1)}`,
+    `${sw(COL.thin2)} Thinner than 2 lines (${(2 * lw).toFixed(1)} mm): ${fmtA(a2)}`,
+  ];
+  if (!S.assembled) lines.push(`${sw(COL.over)} Overhang over ${$('ovLimit').value}°: ${sec.overLen < 0.01 ? '<b>none</b>' : sec.overLen.toFixed(1) + ' mm of edge'}`);
+  else {
+    const ai = sec.inter ? sec.inter.area() : 0, ag = sec.gaps ? sec.gaps.area() : 0;
+    lines.push(`${sw(COL.inter)} Halves overlap: ${ai < 0.001 ? '<b>none</b>' : ai.toFixed(3) + ' mm² — pins wider than slots'}`);
+    lines.push(`${sw(COL.gap)} Gaps under 0.3 mm: ${ag < 0.001 ? '<b>none</b> (zero-clearance fit)' : ag.toFixed(2) + ' mm²'}`);
+  }
+  $('secInfo').innerHTML = lines.join('<br>');
+  $('secPos').textContent = `Y = ${secY.toFixed(1)} mm`;
+}
+
+// drag the plane along the cable with the mouse
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), dragPlane = new THREE.Plane(), hitP = new THREE.Vector3();
+let dragging = false, grabDy = 0;
+const cv = renderer.domElement;
+function setRay(e) { const r = cv.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); }
+cv.addEventListener('pointerdown', e => {
+  if (!secOn() || e.button !== 0) return;
+  setRay(e); if (!ray.intersectObject(planeMesh, false).length) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  const n = camera.getWorldDirection(new THREE.Vector3()); n.y = 0;
+  if (n.lengthSq() < 1e-6) n.set(0, 0, 1); n.normalize();
+  dragPlane.setFromNormalAndCoplanarPoint(n, planeMesh.getWorldPosition(new THREE.Vector3()));
+  if (!ray.ray.intersectPlane(dragPlane, hitP)) return;
+  grabDy = secY - (hitP.y - group.position.y);
+  dragging = true; controls.enabled = false; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
+}, { capture: true });
+cv.addEventListener('pointermove', e => {
+  if (!secOn()) return;
+  setRay(e);
+  if (dragging) {
+    if (ray.ray.intersectPlane(dragPlane, hitP)) { secY = clampY(hitP.y - group.position.y + grabDy); requestSection(); }
+  } else {
+    const over = ray.intersectObject(planeMesh, false).length > 0;
+    cv.style.cursor = over ? 'grab' : '';
+    planeMat.opacity = over ? 0.26 : 0.16;
+  }
+});
+const endDrag = () => { if (!dragging) return; dragging = false; controls.enabled = true; cv.style.cursor = 'grab'; };
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+$('secSlider').addEventListener('input', e => {
+  if (!S) return; secY = S.bmin[1] + (S.bmax[1] - S.bmin[1]) * e.target.value / 1000; requestSection(); });
+for (const id of ['secOn', 'secCut', 'lineW', 'ovLimit', 'colBody', 'colText']) $(id).addEventListener('input', requestSection);
+$('secOn').addEventListener('input', resize);
+new ResizeObserver(() => lastSec && drawSection(lastSec)).observe(sc);
+
+function generate(text) {
+  const font = fonts[fontSel.value];
+  if (!font) throw new Error('No font loaded');
+  return buildTag(font, text, params());
+}
+
+let timer = null;
+function schedule() { clearTimeout(timer); timer = setTimeout(run, 250); }
+// ---------- undo / redo ----------
+const hist = []; let hIdx = -1;
+const snapshot = () => JSON.stringify({ name: $('name').value, font: fontSel.value,
+  ...Object.fromEntries(NUM_IDS.map(id => [id, $(id).value])) });
+function updateUndoButtons() { $('undo').disabled = hIdx <= 0; $('redo').disabled = hIdx >= hist.length - 1; }
+function record() {
+  const s = snapshot();
+  if (hist[hIdx] === s) return;
+  hist.splice(hIdx + 1); hist.push(s); hIdx = hist.length - 1;
+  if (hist.length > 200) { hist.shift(); hIdx--; }
+  updateUndoButtons();
+}
+function restore(i) {
+  hIdx = i; const o = JSON.parse(hist[i]);
+  $('name').value = o.name;
+  if (fonts[o.font]) fontSel.value = o.font;
+  for (const id of NUM_IDS) $(id).value = o[id];
+  clearTimeout(timer); updateUndoButtons(); run();
+}
+const undo = () => { if (hIdx > 0) restore(hIdx - 1); };
+const redo = () => { if (hIdx < hist.length - 1) restore(hIdx + 1); };
+$('undo').onclick = undo; $('redo').onclick = redo;
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const t = e.target;
+  if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text')) return; // keep native text undo
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+});
+
+function run() {
+  record();
+  const text = $('name').value.trim();
+  if (!text) { setStatus('Type a name'); return; }
+  try {
+    const t0 = performance.now();
+    const tag = generate(text);
+    if (!tag) { setStatus('That font has no shapes for this text', true); return; }
+    current = tag; show(tag);
+    setStatus(`Ready · ${Math.round(performance.now() - t0)} ms`);
+  } catch (err) { console.error(err); setStatus('Error: ' + err.message, true); }
+}
+$('name').addEventListener('input', schedule);
+fontSel.addEventListener('change', schedule);
+for (const id of NUM_IDS) $(id).addEventListener('input', schedule);
+
+// ---------- STL export ----------
+function stlBlob(manifolds) {
+  const meshes = manifolds.map(m => m.getMesh());
+  const nTri = meshes.reduce((s, m) => s + m.triVerts.length / 3, 0);
+  const buf = new ArrayBuffer(84 + nTri * 50), dv = new DataView(buf);
+  const head = 'Cable tag generator';
+  for (let i = 0; i < head.length; i++) dv.setUint8(i, head.charCodeAt(i));
+  dv.setUint32(80, nTri, true);
+  let o = 84;
+  for (const m of meshes) {
+    const np = m.numProp, vp = m.vertProperties, tv = m.triVerts;
+    for (let t = 0; t < tv.length; t += 3) {
+      const a = tv[t]*np, b = tv[t+1]*np, c = tv[t+2]*np;
+      const ux = vp[b]-vp[a], uy = vp[b+1]-vp[a+1], uz = vp[b+2]-vp[a+2];
+      const vx = vp[c]-vp[a], vy = vp[c+1]-vp[a+1], vz = vp[c+2]-vp[a+2];
+      let nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx; const l = Math.hypot(nx, ny, nz) || 1;
+      dv.setFloat32(o, nx/l, true); dv.setFloat32(o+4, ny/l, true); dv.setFloat32(o+8, nz/l, true); o += 12;
+      for (const v of [a, b, c]) { dv.setFloat32(o, vp[v], true); dv.setFloat32(o+4, vp[v+1], true); dv.setFloat32(o+8, vp[v+2], true); o += 12; }
+      dv.setUint16(o, 0, true); o += 2;
+    }
+  }
+  return new Blob([buf], { type: 'model/stl' });
+}
+function download(blob, filename) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const safe = s => s.replace(/[\\/:*?"<>|]+/g, '_');
+const allParts = P => [P.A, P.B, P.inlayA, P.inlayB];
+
+$('dlAll').onclick = () => {
+  if (!current) return;
+  download(stlBlob(allParts(current.parts)), safe($('name').value.trim()) + '.stl');
+};
+$('dlSep').onclick = () => {
+  if (!current) return;
+  const n = safe($('name').value.trim()), P = current.parts;
+  download(stlBlob([P.inlayA, P.inlayB]), n + '1.stl');
+  setTimeout(() => download(stlBlob([P.A, P.B]), n + '2.stl'), 400);
+};
+$('dlBatch').onclick = async () => {
+  const names = $('batch').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  for (const [i, n] of names.entries()) {
+    setStatus(`Batch ${i + 1}/${names.length}: ${n}`);
+    try { const tag = generate(n); if (tag) download(stlBlob(allParts(tag.parts)), safe(n) + '.stl'); }
+    catch (err) { setStatus(`Failed on "${n}": ${err.message}`, true); return; }
+    await new Promise(r => setTimeout(r, 500));
+  }
+  setStatus(`Batch done: ${names.length} files`);
+};
+
+// ---------- projects (.cabletag.json, saved via the browser's download folder) ----------
+const EXTRA_IDS = ['lineW', 'ovLimit'];
+function bufToB64(buf) {
+  const u = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+$('saveProj').onclick = () => {
+  const font = fontSel.value;
+  const proj = {
+    app: 'cable-tag-generator', version: 1, saved: new Date().toISOString(),
+    name: $('name').value, batch: $('batch').value
+      .split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+    font,
+    // built-in fonts are referenced by name; a font you loaded yourself is stored inside the file
+    fontData: (window.EMBEDDED_FONTS || {})[font] ? undefined : (fontBufs[font] ? bufToB64(fontBufs[font]) : undefined),
+    colors: { body: $('colBody').value, text: $('colText').value },
+    settings: Object.fromEntries([...NUM_IDS, ...EXTRA_IDS].map(id => [id, parseFloat($(id).value)])),
+    view: { assembled: $('explode').checked, section: $('secOn').checked },
+  };
+  const n = proj.batch.length;
+  const base = n > 1 ? `cable-tags-${n}-names` : safe((n === 1 ? proj.batch[0] : proj.name.trim()) || 'cable-tag');
+  download(new Blob([JSON.stringify(proj, null, 2)], { type: 'application/json' }), base + '.cabletag.json');
+  setStatus(`Project saved as ${base}.cabletag.json (${n > 1 ? n + ' names' : '1 name'})`);
+};
+$('openProj').onclick = () => $('projFile').click();
+$('projFile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const proj = JSON.parse(await file.text());
+    if (proj.app !== 'cable-tag-generator') throw new Error('not a Cable Tag Generator project');
+    if (proj.fontData && !fonts[proj.font]) addFont(proj.font, b64ToBuf(proj.fontData), false);
+    if (fonts[proj.font]) fontSel.value = proj.font;
+    else setStatus(`Font "${proj.font}" is not available — using ${fontSel.value}`, true);
+    $('name').value = proj.name ?? '';
+    $('batch').value = (proj.batch || []).join('\n');
+    if (proj.batch && proj.batch.length) $('batch').closest('details').open = true;
+    for (const [id, v] of Object.entries(proj.settings || {}))
+      if ((NUM_IDS.includes(id) || EXTRA_IDS.includes(id)) && Number.isFinite(v)) $(id).value = v;
+    if (proj.colors) {
+      for (const [id, k] of [['colBody', 'body'], ['colText', 'text']]) if (proj.colors[k]) {
+        $(id).value = proj.colors[k]; $(id).dispatchEvent(new Event('input')); }
+    }
+    if (proj.view) {
+      if ($('explode').checked !== !!proj.view.assembled) { $('explode').checked = !!proj.view.assembled; recenter = true; }
+      $('secOn').checked = proj.view.section !== false;
+    }
+    clearTimeout(timer); run();
+    if (fonts[proj.font]) setStatus(`Opened ${file.name}` + (proj.batch?.length ? ` · ${proj.batch.length} names in the batch list` : ''));
+  } catch (err) { setStatus('Could not open project: ' + err.message, true); }
+};
+
+window.cableTag = { generate, stlBlob, allParts, camera, controls, renderer };   // handy for scripting from the console
+run();
+</script>
+</body>
+</html>
