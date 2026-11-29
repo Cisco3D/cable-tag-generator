@@ -167,8 +167,8 @@
         <div data-tip="How far the centre of the pin head sits above the face of half B. The slot bulge in half A sits at the same depth below its face."><label for="pinZ">Pin head height (mm)</label><input id="pinZ" type="number" step="0.05" value="1.0"></div>
         <div data-tip="How deep the slots go into half A. Must be deeper than pin head height + half the head diameter."><label for="slotDepth">Slot depth (mm)</label><input id="slotDepth" type="number" step="0.05" value="1.9"></div>
         <div data-tip="Extra gap around the pin cross-section: widens the slot opening and the slot bulge. Raise it (e.g. 0.1–0.2) if the halves are too tight to snap. 0 = the original tight fit."><label for="clear">Profile clearance (mm)</label><input id="clear" type="number" step="0.05" value="0"></div>
-        <div data-tip="How much longer each slot is than its pin, at each end, so the pin ends never hit the end of the slot."><label for="endClear">Pin end clearance (mm)</label><input id="endClear" type="number" step="0.05" value="0.5"></div>
-        <div data-tip="How far the pin ends stay inside the tag outline. Bigger = shorter pins, ending further from the rounded tag ends."><label for="pinInset">Pin end inset (mm)</label><input id="pinInset" type="number" step="0.1" value="4"></div>
+        <div data-tip="How much shorter each pin is than its slot, at each end, so the pin ends never hit the end of the slot. It shortens the pins; the slots stay where Pin end inset puts them, so they never reach the outside of the tag."><label for="endClear">Pin end clearance (mm)</label><input id="endClear" type="number" step="0.05" value="0.5"></div>
+        <div data-tip="How far the slot ends stay inside the tag outline (the pins are shorter still, by the pin end clearance). Bigger = shorter slots and pins, ending further from the rounded tag ends."><label for="pinInset">Pin end inset (mm)</label><input id="pinInset" type="number" step="0.1" value="4"></div>
         <div data-tip="Shrinks the text inlay on every side by this amount so it drops into the recess more easily if you print it separately. Leave 0 for multi-colour printing in one go."><label for="inlayClear">Inlay shrink (mm)</label><input id="inlayClear" type="number" step="0.05" value="0"></div>
       </div>
       <p class="hint" style="margin-top:14px"><b>Printability check (section view)</b> — these only change the check, not the model.</p>
@@ -461,15 +461,20 @@ function buildTag(font, text, p) {
   const inlayCS = p.inlayClear > 0 ? T.offset(-p.inlayClear, 'Round', 2, SEG) : T;
   const inlay = inlayCS.extrude(p.inlay);
 
+  // Slot ranges: set by the pin end inset only, measured on the widest part of the slot (the head
+  // bulge), so a slot can never reach the outline. The pins are the slots shortened by the pin end
+  // clearance at each end — the clearance never makes the slot longer.
+  const c = p.clear / 2;
+  const slots = [-1, 1].map(s => stripRange(O, s * hp, Math.max(nw, pr) + c, p.pinInset));
+  const pins = slots.map(r => r && r[1] - r[0] > 2 * p.endClear + 0.1 ? [r[0] + p.endClear, r[1] - p.endClear] : null);
+
   // Half A: slots + channel, top face at thickA
   const fA = p.thickA;
   let A = O.extrude(fA).subtract(recess);
   A = A.subtract(rodAlongX(L0, L1, 0, fA, cr));
-  for (const s of [-1, 1]) {
-    const pin = stripRange(O, s * hp, nw, p.pinInset);
-    if (!pin) continue;
-    const rng = [pin[0] - p.endClear, pin[1] + p.endClear];
-    const c = p.clear / 2;
+  for (const [i, s] of [-1, 1].entries()) {
+    const rng = slots[i];
+    if (!rng || !pins[i]) continue;      // no room for a pin: no slot either
     A = A.subtract(box(rng[0], rng[1], s*hp - nw - c, s*hp + nw + c, fA - p.slotDepth, fA + 1));
     A = A.subtract(rodAlongX(rng[0], rng[1], s * hp, fA - p.pinZ, pr + c));
   }
@@ -478,8 +483,8 @@ function buildTag(font, text, p) {
   const fB = p.thickB;
   let B = O.extrude(fB).subtract(recess);
   B = B.subtract(rodAlongX(L0, L1, 0, fB, cr));
-  for (const s of [-1, 1]) {
-    const rng = stripRange(O, s * hp, nw, p.pinInset);
+  for (const [i, s] of [-1, 1].entries()) {
+    const rng = pins[i];
     if (!rng) continue;
     B = B.add(box(rng[0], rng[1], s*hp - nw, s*hp + nw, fB - 0.01, fB + p.pinZ));
     B = B.add(rodAlongX(rng[0], rng[1], s * hp, fB + p.pinZ, pr));
