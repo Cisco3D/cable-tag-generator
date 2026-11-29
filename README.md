@@ -3,7 +3,7 @@
 Make a custom cable name tag: type a name, preview it in 3D, and download an STL to print.
 Based on the [Charger Cable Tag](https://www.printables.com/model/49253-charger-cable-tag) model on Printables.
 
-**Use it here: https://chico-cisco.github.io/cable-tag-generator/**
+**Use it here: https://cisco3d.github.io/cable-tag-generator/**
 
 ## How to use
 
