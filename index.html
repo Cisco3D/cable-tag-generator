@@ -117,7 +117,7 @@
     <input id="projFile" type="file" accept=".json,application/json" hidden>
 
     <label for="name">Name</label>
-    <input id="name" type="text" value="Phone" autocomplete="off" spellcheck="false">
+    <input id="name" type="text" value="Name" autocomplete="off" spellcheck="false">
 
     <label for="font">Font</label>
     <select id="font"></select>
@@ -135,10 +135,10 @@
     <div class="colors">
       <label>Body <input id="colBody" type="color" value="#7a1f2b"></label>
       <label>Text <input id="colText" type="color" value="#f5f5f5"></label>
-      <label><input id="explode" type="checkbox"> Assembled view</label>
+      <label><input id="explode" type="checkbox" checked> Assembled view</label>
     </div>
     <div class="colors" style="margin-top:6px">
-      <label data-tip="Show a section plane across the cable. Drag the blue plane in the 3D view to move it; the panel at the top left shows the cut with printability checks."><input id="secOn" type="checkbox" checked> Section view</label>
+      <label data-tip="Show a section plane across the cable. Drag the blue plane in the 3D view to move it; the panel at the top left shows the cut with printability checks."><input id="secOn" type="checkbox"> Section view</label>
     </div>
 
     <button class="btn primary" id="dlAll">Download STL (all parts in one file)</button>
@@ -947,7 +947,7 @@ $('projFile').onchange = async e => {
     }
     if (proj.view) {
       if ($('explode').checked !== !!proj.view.assembled) { $('explode').checked = !!proj.view.assembled; recenter = true; }
-      $('secOn').checked = proj.view.section !== false;
+      $('secOn').checked = proj.view.section === true;
     }
     clearTimeout(timer); run();
     if (fonts[proj.font]) setStatus(`Opened ${file.name}` + (proj.batch?.length ? ` · ${proj.batch.length} names in the batch list` : ''));
