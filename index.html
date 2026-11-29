@@ -157,7 +157,7 @@
       <div class="row">
         <div data-tip="Distance from the letters to the edge of the tag. Bigger = chunkier bubble outline and a stronger tag, but a longer and wider tag."><label for="outline">Outline around text (mm)</label><input id="outline" type="number" step="0.1" value="4"></div>
         <div data-tip="Where the cable runs across the letters, measured up from the baseline as a % of the letter height. 40% centres it on the lowercase letters."><label for="axis">Cable position (% of letter height)</label><input id="axis" type="number" step="1" value="40"></div>
-        <div data-tip="Diameter of the hole the cable goes through when both halves are snapped together. Measure your cable; add about 0.2 mm for an easy fit. Outline, half A and B thickness, pin spacing, pin head diameter, pin neck, pin head height, slot depth and pin end inset scale with it, so the tag keeps its proportions (you can still fine-tune them afterwards). Letter height, clearances and inlay stay as they are."><label for="cable">Cable diameter (mm)</label><input id="cable" type="number" step="0.1" value="4"></div>
+        <div data-tip="Diameter of the hole the cable goes through when both halves are snapped together. Measure your cable; add about 0.2 mm for an easy fit. The whole tag scales with it so it keeps its proportions: letter height and spacing, outline, half A and B thickness, pin spacing, pin head diameter, pin neck, pin head height, slot depth and pin end inset (you can still fine-tune them afterwards). Clearances and the text inlay depth stay as they are, because they depend on your printer."><label for="cable">Cable diameter (mm)</label><input id="cable" type="number" step="0.1" value="4"></div>
         <div data-tip="Depth of the text recess in each half, and thickness of the text inlay. 0.4 mm = 2 layers at 0.2 mm layer height."><label for="inlay">Text inlay depth (mm)</label><input id="inlay" type="number" step="0.1" value="0.4"></div>
         <div data-tip="Total thickness of half A, the half with the snap slots."><label for="thickA">Half A thickness, slots (mm)</label><input id="thickA" type="number" step="0.1" value="3.5"></div>
         <div data-tip="Thickness of half B, the half with the snap pins, not counting the pins."><label for="thickB">Half B thickness, pins (mm)</label><input id="thickB" type="number" step="0.1" value="3.5"></div>
@@ -341,9 +341,10 @@ $('reset').onclick = () => { for (const id of NUM_IDS) $(id).value = DEFAULTS[id
 // pinRef remembers the pin values together with the cable diameter they belong to. Changing the
 // cable diameter rescales them from that reference (not step by step, so rounding never piles up).
 // Editing a pin value by hand, undo/redo, reset or opening a project takes a new reference.
-// Scaled: the outline (wall around the text, pins and cable), half thicknesses and the snap parts.
-// Not scaled: letter height/spacing (text size is your choice), clearances and inlay (printer tolerances).
-const PIN_IDS = ['outline', 'thickA', 'thickB', 'pinSpacing', 'pinD', 'neck', 'pinZ', 'slotDepth', 'pinInset'];
+// Scaled: letter height and spacing (the pins sit inside the letters either side of the cable, so the
+// text must grow with them), the outline, half thicknesses and the snap parts — the whole tag grows.
+// Not scaled: cable position (already a %), clearances and inlay depth (printer tolerances).
+const PIN_IDS = ['capH', 'spacing', 'outline', 'thickA', 'thickB', 'pinSpacing', 'pinD', 'neck', 'pinZ', 'slotDepth', 'pinInset'];
 let pinRef = null;
 // unrounded values behind the 2-decimal numbers shown in the fields (also after undo/redo)
 const pinExact = Object.fromEntries(PIN_IDS.map(id => [id, new Map()]));
