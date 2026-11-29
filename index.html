@@ -157,7 +157,7 @@
       <div class="row">
         <div data-tip="Distance from the letters to the edge of the tag. Bigger = chunkier bubble outline and a stronger tag, but a longer and wider tag."><label for="outline">Outline around text (mm)</label><input id="outline" type="number" step="0.1" value="4"></div>
         <div data-tip="Where the cable runs across the letters, measured up from the baseline as a % of the letter height. 40% centres it on the lowercase letters."><label for="axis">Cable position (% of letter height)</label><input id="axis" type="number" step="1" value="40"></div>
-        <div data-tip="Diameter of the hole the cable goes through when both halves are snapped together. Measure your cable; add about 0.2 mm for an easy fit."><label for="cable">Cable diameter (mm)</label><input id="cable" type="number" step="0.1" value="4"></div>
+        <div data-tip="Diameter of the hole the cable goes through when both halves are snapped together. Measure your cable; add about 0.2 mm for an easy fit. Outline, half A and B thickness, pin spacing, pin head diameter, pin neck, pin head height, slot depth and pin end inset scale with it, so the tag keeps its proportions (you can still fine-tune them afterwards). Letter height, clearances and inlay stay as they are."><label for="cable">Cable diameter (mm)</label><input id="cable" type="number" step="0.1" value="4"></div>
         <div data-tip="Depth of the text recess in each half, and thickness of the text inlay. 0.4 mm = 2 layers at 0.2 mm layer height."><label for="inlay">Text inlay depth (mm)</label><input id="inlay" type="number" step="0.1" value="0.4"></div>
         <div data-tip="Total thickness of half A, the half with the snap slots."><label for="thickA">Half A thickness, slots (mm)</label><input id="thickA" type="number" step="0.1" value="3.5"></div>
         <div data-tip="Thickness of half B, the half with the snap pins, not counting the pins."><label for="thickB">Half B thickness, pins (mm)</label><input id="thickB" type="number" step="0.1" value="3.5"></div>
@@ -335,7 +335,38 @@ function params() {
   const p = {}; for (const id of NUM_IDS) p[id] = parseFloat($(id).value);
   return p;
 }
-$('reset').onclick = () => { for (const id of NUM_IDS) $(id).value = DEFAULTS[id]; schedule(); };
+$('reset').onclick = () => { for (const id of NUM_IDS) $(id).value = DEFAULTS[id]; takePinRef(); schedule(); };
+
+// ---------- half thicknesses, pin and slot sizes follow the cable diameter ----------
+// pinRef remembers the pin values together with the cable diameter they belong to. Changing the
+// cable diameter rescales them from that reference (not step by step, so rounding never piles up).
+// Editing a pin value by hand, undo/redo, reset or opening a project takes a new reference.
+// Scaled: the outline (wall around the text, pins and cable), half thicknesses and the snap parts.
+// Not scaled: letter height/spacing (text size is your choice), clearances and inlay (printer tolerances).
+const PIN_IDS = ['outline', 'thickA', 'thickB', 'pinSpacing', 'pinD', 'neck', 'pinZ', 'slotDepth', 'pinInset'];
+let pinRef = null;
+// unrounded values behind the 2-decimal numbers shown in the fields (also after undo/redo)
+const pinExact = Object.fromEntries(PIN_IDS.map(id => [id, new Map()]));
+function takePinRef() {
+  const c = parseFloat($('cable').value);
+  const v = Object.fromEntries(PIN_IDS.map(id => {
+    const shown = parseFloat($(id).value), ex = pinExact[id].get(shown);
+    return [id, ex !== undefined ? ex : shown];
+  }));
+  pinRef = c > 0 && PIN_IDS.every(id => Number.isFinite(v[id])) ? { c, v } : null;
+}
+takePinRef();
+for (const id of PIN_IDS) $(id).addEventListener('input', takePinRef);
+$('cable').addEventListener('input', () => {
+  const c = parseFloat($('cable').value);
+  if (!pinRef || !(c > 0)) return;        // half-typed value: wait for a real number
+  const k = c / pinRef.c;
+  for (const id of PIN_IDS) {
+    const ex = pinRef.v[id] * k, shown = +ex.toFixed(2);
+    if (pinExact[id].size > 500) pinExact[id].clear();
+    pinExact[id].set(shown, ex); $(id).value = shown;
+  }
+});
 
 // ---------- text -> CrossSection ----------
 function flattenPath(cmds) {
@@ -819,6 +850,7 @@ function restore(i) {
   $('name').value = o.name;
   if (fonts[o.font]) fontSel.value = o.font;
   for (const id of NUM_IDS) $(id).value = o[id];
+  takePinRef();
   clearTimeout(timer); updateUndoButtons(); run();
 }
 const undo = () => { if (hIdx > 0) restore(hIdx - 1); };
@@ -941,6 +973,7 @@ $('projFile').onchange = async e => {
     if (proj.batch && proj.batch.length) $('batch').closest('details').open = true;
     for (const [id, v] of Object.entries(proj.settings || {}))
       if ((NUM_IDS.includes(id) || EXTRA_IDS.includes(id)) && Number.isFinite(v)) $(id).value = v;
+    takePinRef();
     if (proj.colors) {
       for (const [id, k] of [['colBody', 'body'], ['colText', 'text']]) if (proj.colors[k]) {
         $(id).value = proj.colors[k]; $(id).dispatchEvent(new Event('input')); }
