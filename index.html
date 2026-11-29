@@ -71,6 +71,21 @@
   .iconBtn:hover:not(:disabled) { border-color: var(--muted); }
   .iconBtn:disabled { opacity: .35; cursor: default; }
   .iconBtn svg { width: 18px; height: 18px; }
+  #fontPicker { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px;
+    background: rgba(0,0,0,.45); }
+  #fontPicker[hidden] { display: none; }
+  .fpBox { width: min(460px, 100%); max-height: min(620px, 90vh); display: flex; flex-direction: column; gap: 10px;
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+  .fpHead { display: flex; align-items: center; gap: 10px; }
+  .fpHead b { font-size: 15px; }
+  .fpHead .iconBtn { margin-left: auto; width: 30px; height: 30px; }
+  #fpList { overflow-y: auto; min-height: 120px; border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+  .fpItem { display: block; width: 100%; text-align: left; padding: 8px 10px; font-size: 18px; border: 0; border-radius: 6px;
+    background: none; color: var(--ink); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fpItem:hover, .fpItem:focus-visible { background: var(--bg); outline: 2px solid var(--accent); outline-offset: -2px; }
+  #fpMsg { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; line-height: 1.5; }
+  .fpFoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; }
   .privacy { font-size: 11.5px; color: var(--muted); margin: -10px 0 14px; line-height: 1.45; }
   #tip { position: fixed; z-index: 10; max-width: 260px; padding: 8px 10px; border-radius: 8px;
     background: #2b2b2e; color: #f2f2f2; font-size: 12.5px; line-height: 1.4; pointer-events: none;
@@ -95,8 +110,6 @@
     <h1>Cable Tag Generator</h1>
     <p class="sub">Type a name, export STL, split it into parts in your slicer.</p>
     <p class="privacy">🔒 Private: runs on your PC, nothing is uploaded or stored. Files save to your Downloads folder.</p>
-    <p class="privacy" style="margin-top:-8px">Print tips and photos: <a href="https://www.printables.com/model/49253-charger-cable-tag" target="_blank" rel="noopener" style="color:inherit">Charger Cable Tag on Printables</a> · <a href="https://github.com/Cisco3D/cable-tag-generator" target="_blank" rel="noopener" style="color:inherit">Source code on GitHub</a></p>
-
     <div class="row" style="margin-bottom:4px">
       <button class="btn" id="saveProj" style="margin:0" data-tip="Save the name, the batch list (one or many names), font, colours and all settings to a small .cabletag.json file in your Downloads folder. A font you loaded yourself is stored inside the file.">Save project</button>
       <button class="btn" id="openProj" style="margin:0" data-tip="Open a .cabletag.json project file you saved earlier.">Open project…</button>
@@ -110,7 +123,7 @@
     <select id="font"></select>
     <div class="row" style="margin-top:8px">
       <button class="btn" id="loadFont" style="margin:0">Load font file…</button>
-      <button class="btn" id="sysFont" style="margin:0">Installed fonts…</button>
+      <button class="btn" id="sysFont" style="margin:0" data-tip="Pick from the fonts installed on your computer (Chrome or Edge on a computer). Elsewhere, use Load font file…">Installed fonts…</button>
     </div>
     <input id="fontFile" type="file" accept=".ttf,.otf,.woff" hidden>
 
@@ -192,6 +205,17 @@
   </main>
 </div>
 <div id="tip"></div>
+<div id="fontPicker" hidden>
+  <div class="fpBox" role="dialog" aria-modal="true" aria-labelledby="fpTitle">
+    <div class="fpHead"><b id="fpTitle">Installed fonts</b><span id="fpCount" class="muted"></span>
+      <button type="button" class="iconBtn" id="fpClose" aria-label="Close">✕</button></div>
+    <input id="fpSearch" type="text" placeholder="Type to filter, e.g. Arial, Segoe, Comic…" autocomplete="off" spellcheck="false" aria-label="Filter fonts">
+    <div id="fpList"></div>
+    <div id="fpMsg" class="hint" hidden></div>
+    <div class="fpFoot"><span class="muted">Fonts stay on your computer; nothing is uploaded.</span>
+      <button type="button" class="btn" id="fpLoadFile" style="margin:0;width:auto;padding:8px 12px">Load font file…</button></div>
+  </div>
+</div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -235,19 +259,59 @@ $('fontFile').onchange = async e => {
   try { addFont(file.name.replace(/\.[^.]+$/, ''), await file.arrayBuffer()); schedule(); }
   catch (err) { setStatus('Could not read font: ' + err.message, true); }
 };
-$('sysFont').onclick = async () => {
-  if (!window.queryLocalFonts) { setStatus('This browser cannot list installed fonts — use "Load font file…" (fonts are in C:\\Windows\\Fonts).', true); return; }
+// ---------- installed-font picker (in-page panel, no browser pop-ups) ----------
+const fp = $('fontPicker'), fpList = $('fpList'), fpSearch = $('fpSearch'), fpMsg = $('fpMsg');
+let fpFonts = null;
+const fpClose = () => { fp.hidden = true; $('sysFont').focus(); };
+const fpShowMsg = (html) => { fpMsg.innerHTML = html; fpMsg.hidden = false; fpList.hidden = true; fpSearch.disabled = true; };
+const UNAVAILABLE = 'This browser can\'t list the fonts installed on your computer. That works in <b>Chrome or Edge on a computer</b>. Here you can still use any font file: click <b>Load font file…</b> below (on Windows they\'re in <code>C:\\Windows\\Fonts</code>).';
+function fpRender() {
+  const q = fpSearch.value.trim().toLowerCase();
+  const items = fpFonts.filter(f => f.fullName.toLowerCase().includes(q));
+  fpList.replaceChildren(...items.slice(0, 400).map(f => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'fpItem'; b.textContent = f.fullName;
+    b.style.fontFamily = `"${f.family}", Inter, sans-serif`;
+    b.onclick = () => fpPick(f);
+    return b;
+  }));
+  if (!items.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = `No installed font matches "${fpSearch.value}".`; fpList.append(p); }
+  $('fpCount').textContent = `${items.length} of ${fpFonts.length} fonts`;
+}
+async function fpPick(f) {
   try {
-    const list = await window.queryLocalFonts();
-    const q = prompt('Type part of an installed font name (e.g. "Arial Black", "Segoe UI Symbol"):');
-    if (!q) return;
-    const hit = list.find(f => f.fullName.toLowerCase() === q.toLowerCase()) ||
-                list.find(f => f.fullName.toLowerCase().includes(q.toLowerCase()));
-    if (!hit) { setStatus('No installed font matches "' + q + '"', true); return; }
-    const blob = await hit.blob();
-    addFont(hit.fullName, await blob.arrayBuffer()); schedule();
-  } catch (err) { setStatus('Font access failed: ' + err.message, true); }
+    setStatus(`Loading ${f.fullName}…`);
+    const buf = await (await f.blob()).arrayBuffer();
+    addFont(f.fullName, buf); fpClose(); schedule();
+  } catch (err) {
+    setStatus(`"${f.fullName}" can't be read as a font here (some formats aren't supported). Try another style or font.`, true);
+  }
+}
+$('sysFont').onclick = async () => {
+  fp.hidden = false; fpMsg.hidden = true; fpList.hidden = false; fpSearch.disabled = false;
+  if (!window.queryLocalFonts) { fpShowMsg(UNAVAILABLE); return; }
+  if (!fpFonts) {
+    fpList.replaceChildren(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Reading your installed fonts… (the browser may ask for permission)' }));
+    try {
+      const all = await window.queryLocalFonts();
+      const seen = new Set();
+      fpFonts = all.filter(f => !seen.has(f.fullName) && seen.add(f.fullName)).sort((a, b) => a.fullName.localeCompare(b.fullName));
+      if (!fpFonts.length) { fpFonts = null; fpShowMsg('No fonts were shared. This happens when font access was blocked (allow it again from the padlock next to the address bar → Site settings → Fonts) or in browsers built into other apps. Open the page in <b>Chrome or Edge</b>, or use <b>Load font file…</b> below.'); return; }
+    } catch (err) {
+      fpFonts = null;
+      fpShowMsg(err && err.name === 'NotAllowedError' || err && err.name === 'SecurityError'
+        ? 'Font access was blocked. To allow it, click the padlock next to the address bar → Site settings → Fonts → Allow, then try again. Or use <b>Load font file…</b> below.'
+        : UNAVAILABLE);
+      return;
+    }
+  }
+  fpSearch.value = ''; fpRender(); fpSearch.focus();
 };
+fpSearch.addEventListener('input', () => fpFonts && fpRender());
+$('fpClose').onclick = fpClose;
+$('fpLoadFile').onclick = () => { fpClose(); $('fontFile').click(); };
+fp.addEventListener('click', e => { if (e.target === fp) fpClose(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !fp.hidden) fpClose(); });
 
 // ---------- params ----------
 const NUM_IDS = ['capH','spacing','outline','axis','cable','inlay','thickA','thickB','pinSpacing','pinD','neck','pinZ','slotDepth','clear','endClear','pinInset','inlayClear'];
@@ -890,7 +954,7 @@ $('projFile').onchange = async e => {
   } catch (err) { setStatus('Could not open project: ' + err.message, true); }
 };
 
-window.cableTag = { generate, stlBlob, allParts, camera, controls, renderer };   // handy for scripting from the console
+window.cableTag = { generate, stlBlob, allParts, camera, controls, renderer, font: () => fonts[fontSel.value] };   // handy for scripting from the console
 run();
 </script>
 </body>
